@@ -38,3 +38,4 @@ dialog{border:0;border-radius:18px;background:var(--bg);color:var(--ink);width:m
 .street{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;max-width:560px;width:100%;margin:auto auto 0}[hidden]{display:none!important}a{color:var(--act)}
 summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;color:var(--act)}
 #cam{width:100%;max-height:55dvh;object-fit:cover;border-radius:12px;background:#26000f;margin-bottom:10px}.pre{white-space:pre-line;overflow-wrap:anywhere}
+.pick{padding-block:6px 0}.pick .chips{margin-top:0}

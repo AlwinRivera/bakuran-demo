@@ -12,7 +12,7 @@ const ui = read('bakuran-ui', { fil: false, drafts: {}, queue: [], offline: fals
 ui.gates ||= {}; ui.queue = ui.queue.filter(e => e.villageId);
 ui.filter = 'all'; ui.openHome = null; ui.checked = null;
 let D, me = null, login = null, villages = [], role = 'board', tab = 'homes', payKey = api.newKey();
-const keep = () => save('bakuran-ui', { fil: ui.fil, drafts: ui.drafts, queue: ui.queue, offline: ui.offline, gates: ui.gates, village: ui.village, me: api.isDemo ? null : ui.me });
+const keep = () => save('bakuran-ui', { fil: ui.fil, drafts: ui.drafts, queue: ui.queue, offline: ui.offline, gates: ui.gates, village: ui.village, home: ui.home, me: api.isDemo ? null : ui.me });
 const t = (en, fil) => ui.fil && (login || role !== 'board') ? fil : en;
 const TABS = {
   board: [['homes', 'Homes'], ['money', 'Money'], ['cases', 'Cases'], ['community', 'Community'], ['filings', 'Filings'], ['setup', 'Setup', '', 'hidden'], ['team', 'Board and guards', '', 'hidden']],
@@ -36,7 +36,12 @@ const row = (title, sub, end = '') => `<li><div><strong>${title}</strong><small>
 const house = n => `<svg viewBox="0 0 60 50" aria-hidden="true"><path class="w" d="M9 22h42v27H9z"/><path class="s" d="M36 22h15v27H36z"/><path class="r" d="M3 24 17 5h27l13 19z"/><path class="d" d="M17 31h10v18H17z"/>${n ? `<text x="43" y="42" text-anchor="middle" font-size="15" font-weight="800" fill="#5c0a2d">${n}</text>` : '<path class="d" d="M39 30h8v8h-8z"/>'}</svg>`;
 const methods = [['GCash'], ['Maya'], ['Bank transfer'], ['Cash']].map(m => m[0]);
 const spend = () => { const g = {}; D.expenses.forEach(e => g[e.category] = (g[e.category] || 0) + e.amount); const all = Object.entries(g).sort((a, b) => b[1] - a[1]), max = all[0]?.[1] || 1; if (!all.length) return `<p class="soft">${t('No expenses yet.', 'Wala pang gastos.')}</p>`; return `<div class="bars">${all.map(([k, v]) => `<div><span>${esc(k)}<b class="amt">${peso(v)}</b></span><i style="width:${v / max * 100}%"></i></div>`).join('')}</div>`; };
-const pollCard = p => `<div class="case"><h3>${esc(p.title)}</h3><p class="soft">${p.turnout} of ${D.homes.length} ${t('homes voted', 'bahay ang bumoto')}. ${t('Closes', 'Magsasara')} ${date(p.closes)}.</p>${p.tally ? p.options.map((o, i) => `<p>${esc(o)}: <b>${p.tally[i]}</b></p>`).join('') : role === 'resident' && !p.hasVoted ? `<div class="acts">${p.options.map((o, i) => btn(esc(o), 'ballot', p.id, i ? 'g' : 'b', `data-n="${i}"`)).join('')}</div>` : `<p class="tag">${p.hasVoted && role === 'resident' ? t('Your home has voted.', 'Nakaboto na ang bahay ninyo.') + ' ' : ''}${t('Results show when voting closes.', 'Lalabas ang resulta pagsara ng botohan.')}</p>`}</div>`;
+// Residents can own several homes in a village. One is chosen at a time; every screen and action follows it.
+const myHome = () => D.myHomeIds.includes(ui.home?.[ui.village]) ? ui.home[ui.village] : D.myHomeIds[0];
+const votedHere = p => p.votedHomeIds.includes(myHome());
+const forHome = d => { const id = myHome(), only = l => l.filter(r => r.homeId === id); return { ...d, payments: only(d.payments), passes: only(d.passes), entries: only(d.entries), requests: only(d.requests), bookings: only(d.bookings), cases: only(d.cases) }; };
+const homePicker = () => D.myHomeIds.length < 2 ? '' : `<div class="field pick"><div class="wrap chips" role="group" aria-label="${t('Your homes', 'Mga bahay ninyo')}">${D.myHomeIds.map(x => { const h = D.homes.find(h => h.id === x); return `<button data-do="pickHome" data-id="${esc(x)}" aria-pressed="${x === myHome()}">${label(x)}${h.balance > 0 ? `, ${peso(h.balance)}` : ''}</button>`; }).join('')}</div></div>`;
+const pollCard = p => `<div class="case"><h3>${esc(p.title)}</h3><p class="soft">${p.turnout} of ${D.homes.length} ${t('homes voted', 'bahay ang bumoto')}. ${t('Closes', 'Magsasara')} ${date(p.closes)}.</p>${p.tally ? p.options.map((o, i) => `<p>${esc(o)}: <b>${p.tally[i]}</b></p>`).join('') : role === 'resident' && !votedHere(p) ? `<div class="acts">${p.options.map((o, i) => btn(esc(o), 'ballot', p.id, i ? 'g' : 'b', `data-n="${i}"`)).join('')}</div>` : `<p class="tag">${votedHere(p) && role === 'resident' ? t('Your home has voted.', 'Nakaboto na ang bahay ninyo.') + ' ' : ''}${t('Results show when voting closes.', 'Lalabas ang resulta pagsara ng botohan.')}</p>`}</div>`;
 
 // ---- screens ----
 const V = {
@@ -74,7 +79,7 @@ const V = {
     return `<div class="field"><div class="wrap"><p class="soft">Annual report for the year ending ${date(D.fiscalYearEnd)}, due ${date(D.filingDue)}</p><div class="big">${left} days left</div><p>Due 90 days after the fiscal year ends.</p></div></div><section class="wrap">${list(D.filings.map(f => row(esc(f.title), f.done ? 'Done' : 'Not done yet', btn(f.done ? 'Undo' : 'Mark done', 'filing', f.id, f.done ? 'g' : 'b', `data-n="${f.done ? '' : 1}"`))), '')}${api.isDemo ? `<div class="acts" style="margin-top:28px">${btn('Reset all sample villages', 'reset', '', 'g')}</div>` : ''}</section>`;
   },
   home() {
-    const h = D.homes.find(h => h.id === D.myHomeId), pend = D.payments.find(p => p.status === 'pending');
+    const h = D.homes.find(h => h.id === myHome()), pend = D.payments.find(p => p.status === 'pending');
     return `<div class="field"><div class="wrap"><p class="soft">${label(h.id)}</p><div class="big">${peso(Math.abs(h.balance))}</div><p>${h.balance > 0 ? t('due now', 'kailangang bayaran') : h.balance < 0 ? t('credit for next month', 'credit sa susunod na buwan') : t('You are paid up. Salamat!', 'Bayad na kayo. Salamat!')}</p>${pend ? `<p>${t('We are checking your payment of', 'Tinitingnan pa ang bayad ninyong')} ${peso(pend.amount)}.</p>` : btn(t('Pay dues', 'Magbayad ng dues'), 'openPay')}</div></div>
     <section class="wrap cols"><div><h2>${t('Notices', 'Mga paalala')}</h2>${list(D.notices.map(n => row(esc(n.title), `${esc(n.body)} ${date(n.date)}`)), t('No notices.', 'Walang paalala.'))}${D.cases.filter(c => ['notice', 'hearing'].includes(c.stage)).map(c => `<div class="note"><b>${t('You have a delinquency notice.', 'May delinquency notice kayo.')}</b> ${t('Explain or ask for grace by', 'Magpaliwanag o humingi ng palugit hanggang')} ${date(c.graceUntil)}.</div>`).join('')}</div><div><h2>${t('Where dues went', 'Saan napunta ang dues')}</h2>${spend()}</div></section>
     <section class="wrap cols"><div><h2>${t('Every expense', 'Lahat ng gastos')}</h2>${list(D.expenses.map(e => row(esc(e.note), `${esc(e.receipt)}, ${date(e.date)}`, `<span class="amt">${peso(e.amount)}</span>`)), t('None yet.', 'Wala pa.'))}</div><div><h2>${t('Your payments', 'Mga bayad ninyo')}</h2>${list(D.payments.map(p => row(peso(p.amount), `${esc(p.method)} ${esc(p.reference)}, ${date(p.date)}`, `<span class="tag">${p.status}</span>`)), t('No payments yet.', 'Wala pang bayad.'))}</div></section>`;
@@ -183,8 +188,8 @@ const A = {
   async pick(x) { $('#dlg').close(); if (x !== ui.village) await openVillage(x); },
   addVillage: () => dialog(`<form data-do="village"><h2>Add a village</h2>${villageFields('nv', { name: '', city: '', dues: 100000, directors: 5, fiscalEnd: 12, slots: ['Morning', 'Afternoon', 'Evening'] })}<button class="b">Create village</button></form>`),
   moveReq: (x, n) => send(() => api.patch(`/requests/${x}`, { status: n }, role), 'Request updated'), filing: (x, n) => send(() => api.patch(`/filings/${x}`, { done: !!n }, role), 'Filing updated'),
-  ballot: (x, n) => post(`/polls/${x}/ballots`, { option: Number(n) }, t('Vote counted', 'Nabilang ang boto')),
-  openPay() { dialog(`<form data-do="payResident"><h2>${t('Send your payment details', 'Ipadala ang detalye ng bayad')}</h2><p>${t('Pay the association first, then enter the reference number. The treasurer checks it.', 'Magbayad muna sa asosasyon, tapos ilagay ang reference number. Iche-check ito ng treasurer.')}</p><div class="note pre">${D.village.payTo ? esc(D.village.payTo) : t('Ask your HOA office where to pay.', 'Itanong sa HOA office kung saan magbabayad.')}</div>${payFields(D.homes.find(h => h.id === D.myHomeId), methods.filter(m => m !== 'Cash'))}<button class="b">${t('Send for checking', 'Ipadala')}</button></form>`); },
+  ballot: (x, n) => post(`/polls/${x}/ballots`, { homeId: myHome(), option: Number(n) }, t('Vote counted', 'Nabilang ang boto')),
+  openPay() { dialog(`<form data-do="payResident"><p class="soft">${label(myHome())}</p><h2>${t('Send your payment details', 'Ipadala ang detalye ng bayad')}</h2><p>${t('Pay the association first, then enter the reference number. The treasurer checks it.', 'Magbayad muna sa asosasyon, tapos ilagay ang reference number. Iche-check ito ng treasurer.')}</p><div class="note pre">${D.village.payTo ? esc(D.village.payTo) : t('Ask your HOA office where to pay.', 'Itanong sa HOA office kung saan magbabayad.')}</div>${payFields(D.homes.find(h => h.id === myHome()), methods.filter(m => m !== 'Cash'))}<button class="b">${t('Send for checking', 'Ipadala')}</button></form>`); },
   cancelPass: x => post(`/passes/${x}/cancel`, {}, t('Pass cancelled', 'Kanselado ang pass')),
   async copyPass(x) { const p = D.passes.find(p => p.id === x); try { await navigator.clipboard.writeText(`Gate pass for ${p.name}: ${p.code}. ${labelText(p.homeId)}, ${date(p.date)}. Show this code to the guard.`); toast(t('Copied. Paste it in Messenger or SMS.', 'Nakopya. I-paste sa Messenger o SMS.')); } catch { toast(`Code: ${p.code}`); } },
   async copyReminder(x) {
@@ -193,6 +198,7 @@ const A = {
     try { await navigator.clipboard.writeText(msg); toast('Copied. Paste it in Messenger, Viber or SMS.'); } catch { toast('Copying is blocked in this browser.'); }
   },
   scan: openScanner,
+  pickHome(x) { ui.home = { ...ui.home, [ui.village]: x }; payKey = api.newKey(); keep(); render(); },
   passMove(x, n) { const p = D.passes.find(p => p.id === x); logEntry({ passId: x, name: p.name, kind: p.kind, homeId: p.homeId, direction: n }, n === 'in' ? t('Entry logged', 'Naitala ang pasok') : t('Exit logged', 'Naitala ang labas')); },
   async offline() { ui.offline = !ui.offline; keep(); if (ui.offline) render(); else await send(sync, 'Back online, entries sent'); }, sync: () => send(sync, 'Entries sent'),
 };
@@ -202,12 +208,12 @@ const F = {
   async village(f) { try { const v = await api.createVillage(settingsFrom(f), role); await openVillage(v.id); location.hash = 'board-setup'; toast('Village created. Now add its homes.'); return true; } catch (e) { toast(e.message); return false; } },
   async importHomes(f) { const r = parseHomes(f.list); if (r.bad.length || !r.homes.length) { toast(r.homes.length ? 'Fix the marked lines first.' : 'Paste at least one home.'); return false; } const ok = await post('/homes/import', { homes: r.homes }, `${r.homes.length} homes added`); if (ok) villages = await api.villages(); return ok; },
   payBoard: (f, x) => post('/payments', { homeId: x, amount: cents(f.amount), method: f.method, reference: f.reference.trim(), idempotencyKey: payKey }, 'Payment saved'),
-  payResident: f => post('/payments', { amount: cents(f.amount), method: f.method, reference: f.reference.trim(), idempotencyKey: payKey }, t('Sent to the treasurer', 'Naipadala sa treasurer')),
+  payResident: f => post('/payments', { homeId: myHome(), amount: cents(f.amount), method: f.method, reference: f.reference.trim(), idempotencyKey: payKey }, t('Sent to the treasurer', 'Naipadala sa treasurer')),
   member: f => post('/members', { ...f, email: f.email.trim().toLowerCase() }, `${f.name.trim()} can now log in with that email`),
   owner: (f, x) => send(() => api.patch(`/homes/${x}`, { owner: f.owner.trim(), email: f.email.trim().toLowerCase() }, role), 'Owner details saved'),
   expense: f => post('/expenses', { ...f, amount: cents(f.amount) }, 'Expense saved'), decision: (f, x) => post(`/cases/${x}/decision`, { yesVotes: Number(f.yesVotes) }, 'Board vote recorded'),
-  notice: f => post('/notices', f, 'Notice posted'), poll: f => post('/polls', f, 'Voting is open'), pass: f => post('/passes', f, t('Pass created', 'Nagawa ang pass')),
-  request: f => post('/requests', f, t('Sent to the board', 'Naipadala sa board')), booking: f => post('/bookings', f, t('Clubhouse booked', 'Na-book ang clubhouse')),
+  notice: f => post('/notices', f, 'Notice posted'), poll: f => post('/polls', f, 'Voting is open'), pass: f => post('/passes', { ...f, homeId: myHome() }, t('Pass created', 'Nagawa ang pass')),
+  request: f => post('/requests', { ...f, homeId: myHome() }, t('Sent to the board', 'Naipadala sa board')), booking: f => post('/bookings', { ...f, homeId: myHome() }, t('Clubhouse booked', 'Na-book ang clubhouse')),
   walkin: f => logEntry({ ...f, direction: 'in' }, t('Entry logged', 'Naitala ang pasok')),
   check(f) { const code = f.code.trim().toUpperCase(); ui.checked = { pass: D.passes.find(p => p.code === code) }; delete ui.drafts[draft('gateCode')]; keep(); render(); },
 };
@@ -257,7 +263,10 @@ function render() {
   $('#roles').hidden = roles().length < 2;
   $('#lang').textContent = ui.fil ? 'English' : 'Filipino'; $('#lang').hidden = role === 'board';
   $('#village').innerHTML = `${esc(D.village.name)} <span aria-hidden="true">▾</span>`;
-  $('#main').innerHTML = (role === 'resident' && !D.myHomeId ? `<section class="wrap"><h1>${t('No home linked yet', 'Wala pang nakakabit na bahay')}</h1><p>${t('The board still needs to add homes to this village.', 'Kailangan munang ilagay ng board ang mga bahay.')}</p></section>` : V[tab]()) + (api.isDemo ? '<p class="wrap soft" style="margin-top:28px"><small>Sample village, names and figures. Changes stay in this browser. <a href="#login">See the login screen</a></small></p>' : '');
+  const full = D; if (role === 'resident' && D.myHomeIds.length) D = forHome(full);
+  const picker = role === 'resident' ? homePicker() : '';
+  let view; try { view = (role === 'resident' && !D.myHomeIds.length ? `<section class="wrap"><h1>${t('No home linked yet', 'Wala pang nakakabit na bahay')}</h1><p>${t('The board still needs to add homes to this village.', 'Kailangan munang ilagay ng board ang mga bahay.')}</p></section>` : V[tab]()); } finally { D = full; }
+  $('#main').innerHTML = picker + view + (api.isDemo ? '<p class="wrap soft" style="margin-top:28px"><small>Sample village, names and figures. Changes stay in this browser. <a href="#login">See the login screen</a></small></p>' : '');
   $('#tabs').innerHTML = TABS[role].filter(x => !x[3]).map(([k, en, fil]) => `<a href="#${role}-${k}" ${k === tab ? 'aria-current="page"' : ''}>${t(en, fil)}</a>`).join(''); $('#tabs').hidden = TABS[role].length < 2; $('#tabs').style.display = TABS[role].length < 2 ? 'none' : '';
   restore($('#main')); filterHomes(); drawQR();
 }
