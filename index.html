@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bakuran HOA app</title>
-<meta name="claude:search" content="Clickable front end for a Philippine homeowners association app, with board, resident and guard views on sample data. People record dues, send payment references, issue visitor QR passes, log gate entries offline, vote and follow delinquency cases. Bougainvillea pink with a tappable map of houses. Also known as village management software or subdivision app.">
+<meta name="claude:search" content="Clickable front end for a Philippine homeowners association app, with board, resident and guard views on sample data. People record dues, send payment references, issue visitor QR passes, log gate entries offline, vote and follow delinquency cases. Switches between several sample villages and imports homeowner lists from Excel. Bougainvillea pink with a tappable map of houses. Also known as village management software or subdivision app.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css"></head>
 <body>
-<header><div class="wrap bar"><strong class="logo">Bakuran</strong><div class="roles" id="roles" role="group" aria-label="View as"></div><button class="lang" id="lang" data-do="lang"></button></div></header>
+<header><div class="wrap bar"><strong class="logo">Bakuran</strong><button id="village" data-do="villages" aria-label="Switch village"></button><div class="roles" id="roles" role="group" aria-label="View as"></div><button class="lang" id="lang" data-do="lang"></button></div></header>
 <main id="main"><p class="wrap">Loading your village…</p></main>
 <nav id="tabs" aria-label="Sections"></nav>
 <dialog id="dlg"></dialog><div id="toast" role="status"></div>
