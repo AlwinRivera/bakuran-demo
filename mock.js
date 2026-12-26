@@ -1,6 +1,6 @@
 // Sample backend, kept in this browser. Delete once the real API is live.
 // Its checks are the behaviour the front end expects from the server.
-const KEY = 'bakuran-demo-2';
+const KEY = 'bakuran-demo-4';
 let DB, S; // S is the village being used
 const store = { get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, set() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch {} } };
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -14,9 +14,12 @@ const after = (date, n) => { const [y, m, d] = date.split('-').map(Number); retu
 const code = () => Array.from({ length: 6 }, () => 'ACDEFGHJKMNPQRTUVWXY34679'[Math.random() * 25 | 0]).join('');
 
 const lastDay = (y, m) => `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`;
+const PAY = 'GCash 0900 555 0100 (sample HOA account)\nBank: Sample Bank 000-555-0100';
 const SLOTS = ['Morning', 'Afternoon', 'Evening'];
-const blank = v => ({ skip: 0, village: v, me: null, homes: [], payments: [], expenses: [], cases: [], passes: [], entries: [], requests: [], bookings: [], notices: [], polls: [], filings: ['Annual financial statement prepared', 'Statement posted around the village', 'Annual reports submitted to DHSUD'].map(t => ({ id: id(), title: t, done: false })) });
-const makeHome = (block, lot, owner, balance) => ({ id: 'h' + id(), block, lot, owner, balance, rate: S.village.dues, reminders: 0, standing: 'good' });
+const DEMO_USER = 'sample@example.com';
+const member = (role, name, email, position = '', lastLogin = null) => ({ id: 'm' + id(), role, name, email, position, lastLogin });
+const blank = v => ({ skip: 0, village: v, members: [member('board', 'You', DEMO_USER, '', day())], me: null, homes: [], payments: [], expenses: [], cases: [], passes: [], entries: [], requests: [], bookings: [], notices: [], polls: [], filings: ['Annual financial statement prepared', 'Statement posted around the village', 'Annual reports submitted to DHSUD'].map(t => ({ id: id(), title: t, done: false })) });
+const makeHome = (block, lot, owner, balance, email = '') => ({ id: 'h' + id(), block, lot, owner, email, balance, rate: S.village.dues, reminders: 0, standing: 'good' });
 
 function seedVillage(v, blocks, lots, owed) {
   const names = 'Reyes,Santos,Cruz,Bautista,Ocampo,Garcia,Mendoza,Torres,Flores,Villanueva,Ramos,Aquino,Castillo,Navarro,Domingo,Salazar,Mercado,Pascual,Soriano,Valdez,Manalo,Dizon,Lacson,Tolentino'.split(',');
@@ -33,6 +36,7 @@ function seedVillage(v, blocks, lots, owed) {
   S.requests = [{ id: id(), homeId: ME, type: 'Streetlight', detail: 'Light at the corner is out', status: 'open', date: day(-2) }, { id: id(), homeId: H[8].id, type: 'Noise', detail: 'Videoke past midnight', status: 'in progress', date: day(-1) }];
   S.bookings = [{ id: id(), homeId: H[9].id, date: day(7), slot: v.slots[v.slots.length - 1] }];
   S.notices = [{ id: id(), title: 'Water interruption', body: 'Whole village, 9 am to 3 pm tomorrow. Please store water.', date: day() }];
+  S.members = [member('board', 'You', DEMO_USER, 'President', day()), member('board', 'Tess Ramos', 'treasurer@example.com', 'Treasurer', day(-3)), member('guard', 'Main gate phone', 'gate@example.com', '', day())];
   const n = Math.floor(H.length * .44), yes = Math.round(n * .8);
   S.polls = [{ id: id(), title: 'Add CCTV at the back gate for ₱85,000?', options: ['Yes', 'No'], tally: [yes, n - yes], voted: H.filter(h => h.id !== ME).slice(0, n).map(h => h.id), closes: day(6) }];
   return S;
@@ -41,9 +45,9 @@ function seed() {
   const first = { 3: 1, 7: 5, 10: 1, 16: 1, 20: 2, 22: 1, 25: 3, 29: 1, 31: 1, 34: 4, 38: 2, 41: 1, 44: 7, 46: 1 };
   const some = i => i % 17 === 3 ? 4 : i % 5 === 2 ? 1 : i % 23 === 9 ? 2 : 0;
   DB = { villages: {
-    v1: seedVillage({ id: 'v1', name: 'Sampaguita Grove', city: 'Cavite', dues: 120000, directors: 5, fiscalEnd: 12, slots: SLOTS }, ['1', '2', '3', '4'], 12, i => first[i] || 0),
-    v2: seedVillage({ id: 'v2', name: 'Mahogany Court', city: 'Cebu', dues: 65000, directors: 5, fiscalEnd: 12, slots: ['Whole day'] }, ['A', 'B', 'C'], 6, some),
-    v3: seedVillage({ id: 'v3', name: 'Narra Heights', city: 'Laguna', dues: 250000, directors: 7, fiscalEnd: 6, slots: SLOTS }, ['1', '2', '3', '4', '5', '6'], 20, some),
+    v1: seedVillage({ id: 'v1', name: 'Sampaguita Grove', city: 'Cavite', dues: 120000, directors: 5, fiscalEnd: 12, slots: SLOTS, payTo: PAY }, ['1', '2', '3', '4'], 12, i => first[i] || 0),
+    v2: seedVillage({ id: 'v2', name: 'Mahogany Court', city: 'Cebu', dues: 65000, directors: 5, fiscalEnd: 12, slots: ['Whole day'], payTo: PAY }, ['A', 'B', 'C'], 6, some),
+    v3: seedVillage({ id: 'v3', name: 'Narra Heights', city: 'Laguna', dues: 250000, directors: 7, fiscalEnd: 6, slots: SLOTS, payTo: PAY }, ['1', '2', '3', '4', '5', '6'], 20, some),
   } };
 }
 DB = store.get(); if (!DB?.villages) { seed(); store.set(); }
@@ -51,6 +55,7 @@ DB = store.get(); if (!DB?.villages) { seed(); store.set(); }
 const home = x => S.homes.find(h => h.id === x) || fail('Choose a home.');
 const find = (list, x) => S[list].find(r => r.id === x) || fail('That record no longer exists.');
 const amount = a => Number.isInteger(a) && a > 0 ? a : fail('Enter an amount above zero.');
+const cleanEmail = (v, empty) => { const e = String(v || '').trim().toLowerCase(); return (empty && !e) || /^\S+@\S+\.\S+$/.test(e) ? e : fail('Enter a valid email address.'); };
 const text = (v, label) => String(v || '').trim() || fail(`Add ${label}.`);
 // first date the hearing may be held
 const hearingFrom = c => c.graceOn ? after(c.graceOn, 60) : after(c.noticeOn, 15);
@@ -62,7 +67,7 @@ function settings(b) {
   const slots = (b.slots || []).map(x => String(x).trim()).filter(Boolean);
   if (!(Number.isInteger(b.directors) && b.directors > 0)) fail('Enter the number of directors.');
   if (!(b.fiscalEnd >= 1 && b.fiscalEnd <= 12)) fail('Choose when the fiscal year ends.');
-  return { name: text(b.name, 'the village name'), city: String(b.city || '').trim(), dues: amount(b.dues), directors: b.directors, fiscalEnd: b.fiscalEnd, slots: [...new Set(slots)] };
+  return { name: text(b.name, 'the village name'), city: String(b.city || '').trim(), dues: amount(b.dues), directors: b.directors, fiscalEnd: b.fiscalEnd, slots: [...new Set(slots)], payTo: String(b.payTo || '').trim().slice(0, 500) };
 }
 const routes = {
   'POST /payments'(b, _, role) {
@@ -103,8 +108,19 @@ const routes = {
     if (!b.homes?.length) fail('No homes to add.');
     const key = h => `${h.block}|${h.lot}`.toLowerCase(), seen = new Set(S.homes.map(key));
     const rows = b.homes.map(h => ({ block: text(h.block, 'a block for every home'), lot: text(h.lot, 'a lot for every home'), owner: text(h.owner, 'an owner for every home'), balance: Number.isInteger(h.balance) && h.balance >= 0 ? h.balance : fail('Check the balances.') }));
-    rows.forEach(h => { if (seen.has(key(h))) fail(`Block ${h.block} Lot ${h.lot} is already in the village.`); seen.add(key(h)); });
-    S.homes.push(...rows.map(h => makeHome(h.block, h.lot, h.owner, h.balance))); S.me ||= S.homes[0].id;
+    rows.forEach((h, i) => { h.email = String(b.homes[i].email || '').trim().toLowerCase(); if (seen.has(key(h))) fail(`Block ${h.block} Lot ${h.lot} is already in the village.`); seen.add(key(h)); });
+    S.homes.push(...rows.map(h => makeHome(h.block, h.lot, h.owner, h.balance, h.email))); S.me ||= S.homes[0].id;
+  },
+  'PATCH /homes/:id'(b, x) { const h = home(x); const owner = text(b.owner, 'an owner'); h.email = cleanEmail(b.email, true); h.owner = owner; },
+  'POST /members'(b) {
+    if (!['board', 'guard'].includes(b.role)) fail('Choose board or guard.');
+    const email = cleanEmail(b.email); if (S.members.some(m => m.email === email && m.role === b.role)) fail(`That email is already on the ${b.role} list.`);
+    S.members.push(member(b.role, text(b.name, 'a name'), email, String(b.position || '').trim()));
+  },
+  'POST /members/:id/remove'(b, x) {
+    const m = find('members', x);
+    if (m.email === DEMO_USER) fail('You cannot remove yourself. Ask another board member.');
+    S.members = S.members.filter(r => r !== m);
   },
   'POST /demo/skip'(b) { S.skip += b.days; }, 'POST /demo/reset'() { seed(); },
 };
@@ -115,17 +131,25 @@ function bootstrap(role) {
   const out = { today, village: s.village, duesPerMonth: s.village.dues, directors: s.village.directors, myHomeId: role === 'resident' ? ME : null, homes: s.homes.map(({ rate, ...h }) => ({ ...h, monthsOwed: monthsOwed({ ...h, rate }) })), payments: s.payments, expenses: s.expenses, notices: s.notices, requests: s.requests, bookings: s.bookings, passes: s.passes, entries: s.entries,
     cases: s.cases.map(c => ({ ...c, hearingFrom: hearingFrom(c), graceUntil: after(c.noticeOn, 15) })),
     polls: s.polls.map(({ voted, tally, ...p }) => ({ ...p, turnout: voted.length, hasVoted: voted.includes(ME), closed: p.closes < today, tally: p.closes < today ? tally : null })),
-    filings: s.filings, filingDue: after(yearEnd, 90), fiscalYearEnd: yearEnd,
+    filings: s.filings, members: s.members.map(m => ({ ...m, you: m.email === DEMO_USER })), filingDue: after(yearEnd, 90), fiscalYearEnd: yearEnd,
     collected: s.payments.filter(p => p.status === 'confirmed').reduce((a, p) => a + p.amount, 0) };
   if (role === 'board') return out;
   // Residents and guards never receive other homes' balances.
   out.homes = out.homes.map(h => role === 'resident' && h.id === ME ? h : { id: h.id, block: h.block, lot: h.lot });
-  out.cases = role === 'resident' ? out.cases.filter(mine) : []; out.filings = [];
+  out.cases = role === 'resident' ? out.cases.filter(mine) : []; out.filings = []; delete out.members;
   if (role === 'resident') { for (const k of ['payments', 'passes', 'requests', 'bookings']) out[k] = out[k].filter(mine); out.entries = out.entries.filter(mine); }
   else { for (const k of ['payments', 'expenses', 'requests', 'bookings', 'polls']) out[k] = []; delete out.collected; }
   return out;
 }
+const DEMO_CODE = '123456';
+function auth(path, body) {
+  if (path === '/auth/code' && !/^\S+@\S+\.\S+$/.test(body?.email || '')) fail('Enter a valid email address.');
+  if (path === '/auth/verify' && body.code !== DEMO_CODE) fail('That code is wrong or has expired.');
+  if (path !== '/auth/verify' && path !== '/me') return null;
+  return { email: body?.email || DEMO_USER, canAddVillage: true, memberships: Object.keys(DB.villages).flatMap(v => ['board', 'resident', 'guard'].map(role => ({ villageId: v, role }))) };
+}
 export async function handle(method, path, body, role) {
+  if (path === '/me' || path.startsWith('/auth/')) return auth(path, body);
   if (path === '/villages') {
     if (method === 'GET') return Object.values(DB.villages).map(v => ({ id: v.village.id, name: v.village.name, city: v.village.city, homes: v.homes.length }));
     const v = { id: 'v' + id(), ...settings(body) }; DB.villages[v.id] = blank(v); store.set(); return { id: v.id };

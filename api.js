@@ -8,17 +8,31 @@ let village = '';
 export const setVillage = id => { village = id; };
 const inVillage = path => `/villages/${encodeURIComponent(village)}${path}`;
 
+let expired = () => {};
+export const onExpired = fn => { expired = fn; };
+const problem = (message, status) => Object.assign(new Error(message), { status });
+
 async function request(method, path, body, role) {
   if (isDemo) return mock.handle(method, path, body, role);
-  const res = await fetch(BASE_URL + path, {
-    method, credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: body && JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(BASE_URL + path, {
+      method, credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(role && { 'X-Role': role }) },
+      body: body && JSON.stringify(body),
+    });
+  } catch { throw problem('Cannot reach the server. Check your connection and try again.', 0); }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error?.message || 'Something went wrong. Please try again.');
+  if (!res.ok) {
+    if (res.status === 401 && path !== '/me' && !path.startsWith('/auth/')) expired();
+    throw problem(data?.error?.message || 'Something went wrong. Please try again.', res.status);
+  }
   return data;
 }
+export const me = () => request('GET', '/me');
+export const sendCode = email => request('POST', '/auth/code', { email });
+export const verifyCode = (email, code) => request('POST', '/auth/verify', { email, code });
+export const logout = () => request('POST', '/auth/logout');
 export const villages = role => request('GET', '/villages', null, role);
 export const createVillage = (body, role) => request('POST', '/villages', body, role);
 // Everything below acts on the chosen village.
