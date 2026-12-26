@@ -1,4 +1,4 @@
-// The only file that talks to the backend.
+// The only file that talks to the backend. See API.md.
 // Set BASE_URL to go live; leave it empty to run on sample data (mock.js).
 import * as mock from './mock.js';
 export const BASE_URL = '';
