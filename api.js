@@ -30,8 +30,10 @@ async function request(method, path, body, role) {
   return data;
 }
 export const me = () => request('GET', '/me');
-export const sendCode = email => request('POST', '/auth/code', { email });
-export const verifyCode = (email, code) => request('POST', '/auth/verify', { email, code });
+// Login paths are placeholders until the backend publishes its own.
+export const login = (email, password) => request('POST', '/auth/login', { email, password });
+export const forgotPassword = email => request('POST', '/auth/forgot-password', { email });
+export const resetPassword = password => request('POST', '/auth/reset-password', { password });
 export const logout = () => request('POST', '/auth/logout');
 export const villages = role => request('GET', '/villages', null, role);
 export const createVillage = (body, role) => request('POST', '/villages', body, role);

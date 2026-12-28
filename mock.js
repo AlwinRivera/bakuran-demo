@@ -1,6 +1,6 @@
 // Sample backend, kept in this browser. Delete once the real API is live.
 // Its checks are the behaviour the front end expects from the server.
-const KEY = 'bakuran-demo-5';
+const KEY = 'bakuran-demo-6';
 let DB, S; // S is the village being used
 const store = { get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, set() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch {} } };
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -17,8 +17,8 @@ const lastDay = (y, m) => `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`;
 const PAY = 'GCash 0900 555 0100 (sample HOA account)\nBank: Sample Bank 000-555-0100';
 const SLOTS = ['Morning', 'Afternoon', 'Evening'];
 const DEMO_USER = 'sample@example.com';
-const member = (role, name, email, position = '', lastLogin = null) => ({ id: 'm' + id(), role, name, email, position, lastLogin });
-const blank = v => ({ skip: 0, village: v, members: [member('board', 'You', DEMO_USER, '', day())], mine: [], homes: [], payments: [], expenses: [], cases: [], passes: [], entries: [], requests: [], bookings: [], notices: [], polls: [], filings: ['Annual financial statement prepared', 'Statement posted around the village', 'Annual reports submitted to DHSUD'].map(t => ({ id: id(), title: t, done: false })) });
+const member = (role, name, email, position = '', lastLogin = null) => ({ id: 'm' + id(), role, name, email, position, lastLogin, active: true });
+const blank = v => ({ skip: 0, village: v, members: [member('admin', 'You', DEMO_USER, '', day()), member('board', 'You', DEMO_USER, '', day())], mine: [], homes: [], payments: [], expenses: [], cases: [], passes: [], entries: [], requests: [], bookings: [], notices: [], polls: [], filings: ['Annual financial statement prepared', 'Statement posted around the village', 'Annual reports submitted to DHSUD'].map(t => ({ id: id(), title: t, done: false })) });
 const makeHome = (block, lot, owner, balance, email = '') => ({ id: 'h' + id(), block, lot, owner, email, balance, rate: S.village.dues, reminders: 0, standing: 'good' });
 
 function seedVillage(v, blocks, lots, owed) {
@@ -38,7 +38,7 @@ function seedVillage(v, blocks, lots, owed) {
   S.requests = [{ id: id(), homeId: ME, type: 'Streetlight', detail: 'Light at the corner is out', status: 'open', date: day(-2) }, { id: id(), homeId: H[8].id, type: 'Noise', detail: 'Videoke past midnight', status: 'in progress', date: day(-1) }];
   S.bookings = [{ id: id(), homeId: H[9].id, date: day(7), slot: v.slots[v.slots.length - 1] }];
   S.notices = [{ id: id(), title: 'Water interruption', body: 'Whole village, 9 am to 3 pm tomorrow. Please store water.', date: day() }];
-  S.members = [member('board', 'You', DEMO_USER, 'President', day()), member('board', 'Tess Ramos', 'treasurer@example.com', 'Treasurer', day(-3)), member('guard', 'Main gate phone', 'gate@example.com', '', day())];
+  S.members = [member('admin', 'You', DEMO_USER, '', day()), member('board', 'You', DEMO_USER, 'President', day()), member('board', 'Tess Ramos', 'treasurer@example.com', 'Treasurer', day(-3)), member('guard', 'Main gate phone', 'gate@example.com', '', day())];
   const n = Math.floor(H.length * .44), yes = Math.round(n * .8);
   S.polls = [{ id: id(), title: 'Add CCTV at the back gate for ₱85,000?', options: ['Yes', 'No'], tally: [yes, n - yes], voted: H.filter(h => !S.mine.includes(h.id)).slice(0, n).map(h => h.id), closes: day(6) }];
   return S;
@@ -117,14 +117,14 @@ const routes = {
   },
   'PATCH /homes/:id'(b, x) { const h = home(x); const owner = text(b.owner, 'an owner'); h.email = cleanEmail(b.email, true); h.owner = owner; },
   'POST /members'(b) {
-    if (!['board', 'guard'].includes(b.role)) fail('Choose board or guard.');
-    const email = cleanEmail(b.email); if (S.members.some(m => m.email === email && m.role === b.role)) fail(`That email is already on the ${b.role} list.`);
+    if (!['admin', 'board', 'guard'].includes(b.role)) fail('Choose a role.');
+    const email = cleanEmail(b.email); if (S.members.some(m => m.email === email && m.role === b.role)) fail('That email already has this role.');
     S.members.push(member(b.role, text(b.name, 'a name'), email, String(b.position || '').trim()));
   },
-  'POST /members/:id/remove'(b, x) {
+  'PATCH /members/:id'(b, x) {
     const m = find('members', x);
-    if (m.email === DEMO_USER) fail('You cannot remove yourself. Ask another board member.');
-    S.members = S.members.filter(r => r !== m);
+    if (m.email === DEMO_USER) fail('You cannot deactivate yourself. Ask another admin.');
+    m.active = !!b.active;
   },
   'POST /demo/skip'(b) { S.skip += b.days; }, 'POST /demo/reset'() { seed(); },
 };
@@ -137,20 +137,21 @@ function bootstrap(role) {
     polls: s.polls.map(({ voted, tally, ...p }) => ({ ...p, turnout: voted.length, votedHomeIds: role === 'resident' ? S.mine.filter(h => voted.includes(h)) : [], closed: p.closes < today, tally: p.closes < today ? tally : null })),
     filings: s.filings, members: s.members.map(m => ({ ...m, you: m.email === DEMO_USER })), filingDue: after(yearEnd, 90), fiscalYearEnd: yearEnd,
     collected: s.payments.filter(p => p.status === 'confirmed').reduce((a, p) => a + p.amount, 0) };
-  if (role === 'board') return out;
+  if (role === 'board') { delete out.members; return out; }
   // Residents and guards never receive other homes' balances.
   out.homes = out.homes.map(h => role === 'resident' && S.mine.includes(h.id) ? h : { id: h.id, block: h.block, lot: h.lot });
-  out.cases = role === 'resident' ? out.cases.filter(mine) : []; out.filings = []; delete out.members;
+  out.cases = role === 'resident' ? out.cases.filter(mine) : []; out.filings = []; if (role !== 'admin') delete out.members; if (role === 'admin') { out.passes = []; out.entries = []; }
   if (role === 'resident') { for (const k of ['payments', 'passes', 'requests', 'bookings']) out[k] = out[k].filter(mine); out.entries = out.entries.filter(mine); }
   else { for (const k of ['payments', 'expenses', 'requests', 'bookings', 'polls']) out[k] = []; delete out.collected; }
   return out;
 }
-const DEMO_CODE = '123456';
+const DEMO_PASSWORD = 'demo1234';
 function auth(path, body) {
-  if (path === '/auth/code' && !/^\S+@\S+\.\S+$/.test(body?.email || '')) fail('Enter a valid email address.');
-  if (path === '/auth/verify' && body.code !== DEMO_CODE) fail('That code is wrong or has expired.');
-  if (path !== '/auth/verify' && path !== '/me') return null;
-  return { email: body?.email || DEMO_USER, canAddVillage: true, memberships: Object.keys(DB.villages).flatMap(v => ['board', 'resident', 'guard'].map(role => ({ villageId: v, role }))) };
+  if (path === '/auth/forgot-password') cleanEmail(body.email);
+  if (path === '/auth/reset-password' && String(body.password).length < 8) fail('Use at least 8 characters.');
+  if (path === '/auth/login' && body.password !== DEMO_PASSWORD) fail('Email or password is incorrect.');
+  if (path !== '/auth/login' && path !== '/me') return null;
+  return { email: body?.email || DEMO_USER, canAddVillage: true, memberships: Object.keys(DB.villages).flatMap(v => ['board', 'resident', 'guard', 'admin'].map(role => ({ villageId: v, role }))) };
 }
 export async function handle(method, path, body, role) {
   if (path === '/me' || path.startsWith('/auth/')) return auth(path, body);
